@@ -17,6 +17,20 @@ def workspace_root() -> Path:
     return Path(override).resolve() if override else Path(__file__).resolve().parents[1]
 
 
+RESERVED_DIRS = {"00-系统", "_templates", "_packages", "_archive", "scripts", "结果", "tests"}
+
+
+def discover_domains(vault: Path) -> list[str]:
+    """Derive active domains directly from vault/ subdirectories (O14 source of truth)."""
+    if not vault.is_dir():
+        return []
+    return sorted(
+        p.name
+        for p in vault.iterdir()
+        if p.is_dir() and not p.name.startswith(".") and p.name not in RESERVED_DIRS
+    )
+
+
 def update_active_domains(manifest_path: Path, domain: str) -> bool:
     """Add domain to manifest active_domains if not present. Returns True if changed."""
     if not manifest_path.exists():
@@ -88,7 +102,7 @@ def main() -> int:
     if not domain or len(domain) > 40 or re.search(r"[\\/\x00|]", domain):
         print(f"ERROR: invalid domain: {domain!r}")
         return 2
-    if domain in {"00-系统", "_templates", "scripts", "结果", "tests"}:
+    if domain in RESERVED_DIRS:
         print(f"ERROR: reserved domain name: {domain}")
         return 2
 
@@ -142,6 +156,7 @@ def main() -> int:
     for folder in folders:
         print(f"  {folder.relative_to(root)}")
     print("index-updated: vault/00-系统/index.md")
+    print(f"active-domains: {', '.join(discover_domains(root / 'vault'))}")
     return 0
 
 

@@ -110,6 +110,21 @@ class DomainFirstScriptsTest(unittest.TestCase):
         self.assertEqual(text3.count("- 学习"), 1)
 
 
+    def test_create_domain_rejects_reserved_dirs(self) -> None:
+        env = os.environ.copy()
+        env["STARTER_ROOT"] = str(self.workspace)
+        for name in ("_packages", "_archive", "00-系统"):
+            result = subprocess.run(
+                [sys.executable, str(CREATE_DOMAIN), name],
+                env=env,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 2, name)
+            self.assertIn("reserved domain name", result.stdout)
+            self.assertFalse((self.workspace / "vault" / name).exists() if name != "00-系统" else False)
+
+
 class ImportUrlScriptTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

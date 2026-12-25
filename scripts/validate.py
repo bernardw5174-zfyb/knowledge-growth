@@ -18,6 +18,9 @@ Checks (aligns with AGENTS.md 最终汇报协议; run before reporting completio
    `superseded_by` → WARN（自相矛盾）；`superseded_by` 指向的页不存在 → WARN
    （断链）；`status: frozen|archived` 但无 `superseded_by` → 降噪提示
    （仅 --verbose 显示；早期库「冻结等替代页」是常态）。
+5. Frontmatter format (WARN): 零依赖检查 YAML frontmatter 常见格式坑——
+   未加引号的值内含 `: `（半角冒号加空格）、未加引号且带小数尾零的
+   `version: 8.10`、或单行引号不配对。
 
 Usage: python3 scripts/validate.py
 Set STARTER_ROOT only for automated tests. Normal use derives the root
@@ -248,6 +251,105 @@ def _check_supersede(root: Path, warns: list[str], verbose: bool = False) -> Non
                     warns.append(f"supersede-warn: {rel}: superseded_by 指向页不存在（断链）")
 
 
+# --- Check 5: frontmatter format pitfalls (stdlib-only) ---------------------
+
+_VERSION_TRAILING_ZERO_RE = re.compile(r"^version\s*:\s*\d+\.\d*0\s*$")
+_MAPPING_LINE_RE = re.compile(r"^(\s*)(?:(-\s+))?([A-Za-z_][A-Za-z0-9_-]*)\s*:(?:\s+(.*))?$")
+_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
+
+
+def _strip_comment_quote_aware(raw: str) -> tuple[str, str | None]:
+    """Strip inline YAML comment only outside quotes.
+
+    Returns (value_without_comment, error_message_or_none).
+    """
+    s = raw.strip()
+    if not s:
+        return "", None
+    if s[0] in ('"', "'"):
+        q = s[0]
+        idx = 1
+        inner_unescaped_double = False
+        while idx < len(s):
+            ch = s[idx]
+            if q == '"' and ch == "\\":
+                idx += 2
+                continue
+            if q == "'" and ch == "'" and idx + 1 < len(s) and s[idx + 1] == "'":
+                idx += 2
+                continue
+            if ch == q:
+                rest = s[idx + 1:]
+                rest_stripped = rest.lstrip()
+                if rest_stripped == "" or rest_stripped.startswith("#"):
+                    if q == '"' and inner_unescaped_double:
+                        return s[:idx + 1], "引号内含未转义的双引号"
+                    return s[:idx + 1], None
+                if q == '"':
+                    inner_unescaped_double = True
+                    idx += 1
+                    continue
+                return s, "引号后存在多余字符"
+            idx += 1
+        return s, f"引号不配对（{s[:40]}）"
+    m = re.search(r"\s+#", s)
+    if m:
+        return s[:m.start()].rstrip(), None
+    return s, None
+
+
+def _check_frontmatter_format(root: Path, warns: list[str]) -> None:
+    """Check 5: zero-dependency checks for common YAML frontmatter pitfalls."""
+    vault = root / "vault"
+    if not vault.is_dir():
+        return
+    for path in sorted(vault.rglob("*.md")):
+        if not path.is_file() or ".git" in path.parts or "_packages" in path.parts or "_archive" in path.parts:
+            continue
+        content = path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+        if not content.startswith("---\n"):
+            continue
+        rest = content[4:]
+        close_match = re.search(r"(?m)^---[ \t]*$", rest)
+        rel = path.relative_to(root)
+        if close_match is None:
+            first_nonempty = next((ln.strip() for ln in rest.splitlines() if ln.strip()), "")
+            if _MAPPING_LINE_RE.match(first_nonempty):
+                warns.append(f"frontmatter-warn: {rel}: frontmatter 未闭合（缺结束 ---）")
+            continue
+        block = rest[:close_match.start()]
+        block_scalar_indent: int | None = None
+        for line in block.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if block_scalar_indent is not None:
+                if indent > block_scalar_indent:
+                    continue
+                block_scalar_indent = None
+            m = _MAPPING_LINE_RE.match(line)
+            if not m:
+                continue
+            _spaces, _dash, key, raw_rhs = m.groups()
+            if raw_rhs is None:
+                continue
+            val, quote_err = _strip_comment_quote_aware(raw_rhs)
+            if quote_err:
+                warns.append(f"frontmatter-warn: {rel}: 字段 {key} {quote_err}")
+                continue
+            if _BLOCK_SCALAR_RE.match(val):
+                block_scalar_indent = indent
+                continue
+            if key == "version" and _VERSION_TRAILING_ZERO_RE.match(f"version: {val}"):
+                warns.append(f"frontmatter-warn: {rel}: version: {val} 未加引号，YAML 会丢失小数尾零（请用引号包裹）")
+                continue
+            if not val or val.startswith(("[", "{", '"', "'")):
+                continue
+            if ": " in val:
+                warns.append(f"frontmatter-warn: {rel}: 字段 {key} 值含未加引号的 ': '，可能导致 YAML 解析失败")
+
+
 # --- main -------------------------------------------------------------------
 
 def main() -> int:
@@ -290,6 +392,9 @@ def main() -> int:
 
     # Check 4: supersede temporal consistency
     _check_supersede(root, warns, verbose=args.verbose)
+
+    # Check 5: frontmatter format pitfalls (stdlib-only)
+    _check_frontmatter_format(root, warns)
 
     for w in warns:
         print(f"validate: {w}")

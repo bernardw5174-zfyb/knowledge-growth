@@ -180,6 +180,7 @@ AI 生成可审阅草稿：事实 / 推断 / 不确定项 / 下一步
 - [`vault/_templates/手工模式-问题笔记.md`](vault/_templates/手工模式-问题笔记.md)
 - [`vault/_templates/知识草稿.md`](vault/_templates/知识草稿.md)
 - [`vault/_templates/阶段总结草稿.md`](vault/_templates/阶段总结草稿.md)
+- [`vault/_templates/纠偏台账.md`](vault/_templates/纠偏台账.md)（可选 · 跨 Agent 共用纠偏记录）
 
 手工模式不自动保存原文、创建领域或生成草稿，但保留同一套「来源 → 草稿 → 确认 → 复盘」的思路。
 
@@ -276,7 +277,7 @@ python3 -m unittest discover -s tests -v
 ## 当前状态与路线
 
 - **当前版本**：v0.1.6（正式版）。
-- **双版本线**：产品包版本（`starter_version`，见 `vault/00-系统/manifest.yaml`）与协议版本（`schema_version`，见 `vault/00-系统/schema.md` 头部）独立演进。产品包版本表示发布形态（当前 v0.1.6）；schema 版本表示协议 / 字段语义修订（当前 0.2.5），可随产品或独立于产品递增。两线数值不一致不是漂移；判冲突以 schema.md 头部声明为准。
+- **双版本线**：产品包版本（`starter_version`，见 `vault/00-系统/manifest.yaml`）与协议版本（`schema_version`，见 `vault/00-系统/schema.md` 头部）独立演进。产品包版本表示发布形态（当前 v0.1.6）；schema 版本表示协议 / 字段语义修订（当前 0.2.6），可随产品或独立于产品递增。两线数值不一致不是漂移；判冲突以 schema.md 头部声明为准。
 - **已具备**：领域优先目录、原文字节复制脚本、知识草稿/确认流程（含 `confirmed_at` 晋升留痕）、框架候选门、治理档位、工作区校验脚本（`validate.py`）、手工模式模板与脚本行为测试。
 - **仍需验证**：每个具体助手 + 模型 + 操作系统组合的附件能力、网页访问能力、持久化隐私边界和完整闭环体验。
 - **验证证据**：[docs/兼容性与验证.md](docs/兼容性与验证.md) —— 各运行时逐项验收记录、已验证范围与 v0.1.4 现场证据（2026-09-18 回填）。

@@ -134,5 +134,68 @@ class ValidateScriptTest(unittest.TestCase):
         self.assertIn("supersede-note", result.stdout)
 
 
+    def test_frontmatter_quoted_colon_and_hash_in_quotes_ok(self) -> None:
+        (self.knowledge / "_drafts" / "引号含井号冒号.md").write_text(
+            '---\ntitle: "A # B: C"\nstatus: draft\nurl: https://example.com/x\n---\n正文\n',
+            encoding="utf-8",
+        )
+        result = self.run_validate()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("frontmatter-warn", result.stdout)
+
+    def test_frontmatter_unquoted_colon_warns(self) -> None:
+        (self.knowledge / "_drafts" / "未引号冒号.md").write_text(
+            "---\ntitle: 主标题: 副标题\nstatus: draft\n---\n正文\n",
+            encoding="utf-8",
+        )
+        result = self.run_validate()
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("frontmatter-warn", result.stdout)
+        self.assertIn("未加引号的 ': '", result.stdout)
+
+    def test_frontmatter_version_trailing_zero(self) -> None:
+        (self.knowledge / "_drafts" / "尾零未引号.md").write_text(
+            "---\ntitle: 测试\nversion: 8.10  # 注释\nstatus: draft\n---\n正文\n",
+            encoding="utf-8",
+        )
+        (self.knowledge / "_drafts" / "尾零已引号.md").write_text(
+            '---\ntitle: 测试\nversion: "8.10"\nstatus: draft\n---\n正文\n',
+            encoding="utf-8",
+        )
+        result = self.run_validate()
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("尾零未引号.md", result.stdout)
+        self.assertNotIn("尾零已引号.md", result.stdout)
+
+    def test_frontmatter_block_scalar_and_hr_not_false_positive(self) -> None:
+        (self.knowledge / "_drafts" / "块标量.md").write_text(
+            "---\ntitle: 块标量\nsummary: |\n  note: 内容: 带冒号\nstatus: draft\n---\n正文\n",
+            encoding="utf-8",
+        )
+        (self.knowledge / "_drafts" / "分隔线开头.md").write_text(
+            "---\n这是一段直接以分隔线开头的正文\n",
+            encoding="utf-8",
+        )
+        result = self.run_validate()
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn("frontmatter-warn", result.stdout)
+
+    def test_frontmatter_unclosed_warns_and_archive_skipped(self) -> None:
+        (self.knowledge / "_drafts" / "未闭合.md").write_text(
+            "---\ntitle: 忘记闭合\nstatus: draft\n",
+            encoding="utf-8",
+        )
+        arch = self.knowledge / "_archive"
+        arch.mkdir(parents=True)
+        (arch / "归档坏页.md").write_text(
+            "---\ntitle: 旧页: 带冒号\nversion: 8.10\n---\n正文\n",
+            encoding="utf-8",
+        )
+        result = self.run_validate()
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("未闭合.md", result.stdout)
+        self.assertNotIn("归档坏页.md", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
